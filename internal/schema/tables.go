@@ -62,23 +62,23 @@ func ListTables(ctx context.Context, pool *pgxpool.Pool) ([]Table, error) {
 		SELECT
 			schemaname,
 			tablename,
-			pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) AS total_size,
-			pg_total_relation_size(schemaname||'.'||tablename) AS total_size_bytes,
-			pg_size_pretty(pg_relation_size(schemaname||'.'||tablename)) AS table_size,
-			pg_relation_size(schemaname||'.'||tablename) AS table_size_bytes,
-			pg_size_pretty(pg_indexes_size(schemaname||'.'||tablename)) AS indexes_size,
-			pg_indexes_size(schemaname||'.'||tablename) AS indexes_size_bytes,
+			pg_size_pretty(pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename))) AS total_size,
+			pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) AS total_size_bytes,
+			pg_size_pretty(pg_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename))) AS table_size,
+			pg_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) AS table_size_bytes,
+			pg_size_pretty(pg_indexes_size(quote_ident(schemaname)||'.'||quote_ident(tablename))) AS indexes_size,
+			pg_indexes_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) AS indexes_size_bytes,
 			pg_size_pretty(
-				GREATEST(0, pg_total_relation_size(schemaname||'.'||tablename) -
-				pg_relation_size(schemaname||'.'||tablename) -
-				pg_indexes_size(schemaname||'.'||tablename))
+				GREATEST(0, pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) -
+				pg_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) -
+				pg_indexes_size(quote_ident(schemaname)||'.'||quote_ident(tablename)))
 			) AS toast_size,
-			GREATEST(0, pg_total_relation_size(schemaname||'.'||tablename) -
-			 pg_relation_size(schemaname||'.'||tablename) -
-			 pg_indexes_size(schemaname||'.'||tablename)) AS toast_size_bytes,
+			GREATEST(0, pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) -
+			 pg_relation_size(quote_ident(schemaname)||'.'||quote_ident(tablename)) -
+			 pg_indexes_size(quote_ident(schemaname)||'.'||quote_ident(tablename))) AS toast_size_bytes,
 			COALESCE((SELECT reltuples::bigint
 			 FROM pg_class
-			 WHERE oid = (schemaname||'.'||tablename)::regclass), 0) AS estimated_rows,
+			 WHERE oid = (quote_ident(schemaname)||'.'||quote_ident(tablename))::regclass), 0) AS estimated_rows,
 			(SELECT
 				CASE relkind
 					WHEN 'r' THEN 'table'
@@ -86,7 +86,7 @@ func ListTables(ctx context.Context, pool *pgxpool.Pool) ([]Table, error) {
 					ELSE 'table'
 				END
 			 FROM pg_class
-			 WHERE oid = (schemaname||'.'||tablename)::regclass) AS type
+			 WHERE oid = (quote_ident(schemaname)||'.'||quote_ident(tablename))::regclass) AS type
 		FROM pg_tables
 		WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
 		ORDER BY total_size_bytes DESC
@@ -124,23 +124,23 @@ func GetTableDetails(ctx context.Context, pool *pgxpool.Pool, schemaName, tableN
 		SELECT
 			$1::text AS schemaname,
 			$2::text AS tablename,
-			pg_size_pretty(pg_total_relation_size($1||'.'||$2)) AS total_size,
-			pg_total_relation_size($1||'.'||$2) AS total_size_bytes,
-			pg_size_pretty(pg_relation_size($1||'.'||$2)) AS table_size,
-			pg_relation_size($1||'.'||$2) AS table_size_bytes,
-			pg_size_pretty(pg_indexes_size($1||'.'||$2)) AS indexes_size,
-			pg_indexes_size($1||'.'||$2) AS indexes_size_bytes,
+			pg_size_pretty(pg_total_relation_size(quote_ident($1)||'.'||quote_ident($2))) AS total_size,
+			pg_total_relation_size(quote_ident($1)||'.'||quote_ident($2)) AS total_size_bytes,
+			pg_size_pretty(pg_relation_size(quote_ident($1)||'.'||quote_ident($2))) AS table_size,
+			pg_relation_size(quote_ident($1)||'.'||quote_ident($2)) AS table_size_bytes,
+			pg_size_pretty(pg_indexes_size(quote_ident($1)||'.'||quote_ident($2))) AS indexes_size,
+			pg_indexes_size(quote_ident($1)||'.'||quote_ident($2)) AS indexes_size_bytes,
 			pg_size_pretty(
-				GREATEST(0, pg_total_relation_size($1||'.'||$2) -
-				pg_relation_size($1||'.'||$2) -
-				pg_indexes_size($1||'.'||$2))
+				GREATEST(0, pg_total_relation_size(quote_ident($1)||'.'||quote_ident($2)) -
+				pg_relation_size(quote_ident($1)||'.'||quote_ident($2)) -
+				pg_indexes_size(quote_ident($1)||'.'||quote_ident($2)))
 			) AS toast_size,
-			GREATEST(0, pg_total_relation_size($1||'.'||$2) -
-			 pg_relation_size($1||'.'||$2) -
-			 pg_indexes_size($1||'.'||$2)) AS toast_size_bytes,
+			GREATEST(0, pg_total_relation_size(quote_ident($1)||'.'||quote_ident($2)) -
+			 pg_relation_size(quote_ident($1)||'.'||quote_ident($2)) -
+			 pg_indexes_size(quote_ident($1)||'.'||quote_ident($2))) AS toast_size_bytes,
 			COALESCE((SELECT reltuples::bigint
 			 FROM pg_class
-			 WHERE oid = ($1||'.'||$2)::regclass), 0) AS estimated_rows,
+			 WHERE oid = (quote_ident($1)||'.'||quote_ident($2))::regclass), 0) AS estimated_rows,
 			(SELECT
 				CASE c.relkind
 					WHEN 'r' THEN 'table'
