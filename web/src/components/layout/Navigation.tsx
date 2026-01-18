@@ -5,7 +5,8 @@ interface NavigationProps {
 }
 
 export function Navigation({ onRefresh }: NavigationProps) {
-  const { viewMode, setViewMode } = useTableStore();
+  const { viewMode, setViewMode, tables } = useTableStore();
+  const tableCount = tables.length;
 
   return (
     <nav className="bg-gray-50 border-b border-gray-200 px-6 py-3">
@@ -19,7 +20,7 @@ export function Navigation({ onRefresh }: NavigationProps) {
                 : 'text-gray-700 hover:bg-gray-200'
             }`}
           >
-            Tables
+            Tables {tableCount > 0 && <span className="ml-1">({tableCount})</span>}
           </button>
           <button
             onClick={() => setViewMode('er-diagram')}

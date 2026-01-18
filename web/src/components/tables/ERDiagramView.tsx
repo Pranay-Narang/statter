@@ -66,7 +66,10 @@ export const ERDiagramView = forwardRef<{ refresh: () => void }>((_, ref) => {
       const data = await api.getERDiagram();
       setDiagram(data);
     } catch (err) {
+      console.error('Error loading ER diagram:', err);
       setError(err instanceof Error ? err.message : 'Failed to load ER diagram');
+      // Set empty diagram on error
+      setDiagram({ nodes: [], relationships: [], total_tables: 0, limited: false });
     } finally {
       setLoading(false);
     }
@@ -80,10 +83,10 @@ export const ERDiagramView = forwardRef<{ refresh: () => void }>((_, ref) => {
   }));
 
   useEffect(() => {
-    if (!diagram) return;
+    if (!diagram || !diagram.nodes) return;
 
     // Convert ER nodes to React Flow nodes
-    const flowNodes: Node[] = diagram.nodes.map((node, index) => {
+    const flowNodes: Node[] = (diagram.nodes || []).map((node, index) => {
       const x = (index % 4) * 400;
       const y = Math.floor(index / 4) * 500;
 
@@ -102,7 +105,7 @@ export const ERDiagramView = forwardRef<{ refresh: () => void }>((_, ref) => {
     });
 
     // Convert relationships to React Flow edges - only show for hovered tables
-    const flowEdges: Edge[] = diagram.relationships
+    const flowEdges: Edge[] = (diagram.relationships || [])
       .filter((rel) => {
         if (!hoveredTable) return false;
         const fromTableId = `${rel.from_schema}.${rel.from_table}`;

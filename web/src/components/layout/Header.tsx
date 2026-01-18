@@ -27,12 +27,19 @@ export function Header() {
   };
 
   const handleDatabaseSwitch = async (dbName: string) => {
+    if (dbName === currentDatabase) return; // Don't switch if same database
+
     try {
       setLoading(true);
+      setError(null);
       await api.switchDatabase(dbName);
       setCurrentDatabase(dbName);
-      window.location.reload(); // Reload to refresh all data
+      // Small delay before reload to ensure backend switch completes
+      setTimeout(() => {
+        window.location.reload();
+      }, 100);
     } catch (err) {
+      console.error('Database switch error:', err);
       setError(err instanceof Error ? err.message : 'Failed to switch database');
       setLoading(false);
     }

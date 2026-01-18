@@ -33,15 +33,21 @@ export const TableListView = forwardRef<{ refresh: () => void }>((_, ref) => {
       setLoading(true);
       setError(null);
       const response = await api.getTables();
-      setTables(response.tables);
+      setTables(response.tables || []);
 
-      // Select first table by default if none selected
-      if (response.tables.length > 0 && !selectedTable) {
+      // Select first table by default if none selected and tables exist
+      if (response.tables && response.tables.length > 0 && !selectedTable) {
         const firstTable = response.tables[0];
         setSelectedTable({ schema: firstTable.schema, name: firstTable.name });
+      } else if (!response.tables || response.tables.length === 0) {
+        // Clear selection if no tables
+        setSelectedTable(null);
       }
     } catch (err) {
+      console.error('Error loading tables:', err);
       setError(err instanceof Error ? err.message : 'Failed to load tables');
+      setTables([]);
+      setSelectedTable(null);
     } finally {
       setLoading(false);
     }
