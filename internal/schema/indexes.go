@@ -25,17 +25,23 @@ type Index struct {
 
 // GetTableIndexes retrieves indexes for a table
 func GetTableIndexes(ctx context.Context, pool *pgxpool.Pool, schemaName, tableName string) ([]Index, error) {
+	// Set statement timeout to prevent hanging on large tables
+	_, err := pool.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
+	if err != nil {
+		return nil, fmt.Errorf("failed to set timeout: %w", err)
+	}
+
 	query := `
 		SELECT
 			i.indexname,
 			i.indexdef,
-			pg_size_pretty(pg_relation_size(i.schemaname||'.'||i.indexname)) AS index_size,
-			pg_relation_size(i.schemaname||'.'||i.indexname) AS index_size_bytes,
+			pg_size_pretty(pg_relation_size(quote_ident(i.schemaname)||'.'||quote_ident(i.indexname))) AS index_size,
+			pg_relation_size(quote_ident(i.schemaname)||'.'||quote_ident(i.indexname)) AS index_size_bytes,
 			am.amname AS index_type,
 			ARRAY(
 				SELECT a.attname
 				FROM pg_attribute a
-				JOIN pg_index idx ON idx.indexrelid = (i.schemaname||'.'||i.indexname)::regclass
+				JOIN pg_index idx ON idx.indexrelid = (quote_ident(i.schemaname)||'.'||quote_ident(i.indexname))::regclass
 				WHERE a.attrelid = idx.indrelid
 					AND a.attnum = ANY(idx.indkey)
 					AND a.attnum > 0
@@ -56,7 +62,7 @@ func GetTableIndexes(ctx context.Context, pool *pgxpool.Pool, schemaName, tableN
 			AND i.schemaname = idx_stat.schemaname
 		WHERE i.tablename = $2
 			AND i.schemaname = $1
-		ORDER BY pg_relation_size(i.schemaname||'.'||i.indexname) DESC
+		ORDER BY pg_relation_size(quote_ident(i.schemaname)||'.'||quote_ident(i.indexname)) DESC
 	`
 
 	rows, err := pool.Query(ctx, query, schemaName, tableName)

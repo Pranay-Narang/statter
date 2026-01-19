@@ -92,6 +92,10 @@ export const api = {
     return fetchAPI<ERDiagram>('/er-diagram');
   },
 
+  async getERDiagramPaginated(offset: number, limit: number) {
+    return fetchAPI<ERDiagram>(`/er-diagram?offset=${offset}&limit=${limit}`);
+  },
+
   async refreshERDiagram() {
     return fetchAPI<{ success: boolean; message: string }>('/er-diagram/refresh', {
       method: 'POST',

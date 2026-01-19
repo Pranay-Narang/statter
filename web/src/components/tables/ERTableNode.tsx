@@ -23,7 +23,7 @@ export const ERTableNode = memo(({ data }: ERTableNodeProps) => {
       className={`bg-white border rounded-lg shadow-md overflow-hidden transition-all ${
         isHovered ? 'border-blue-500 border-2 shadow-xl ring-2 ring-blue-300' : 'border-gray-300'
       }`}
-      style={{ minWidth: '280px', maxWidth: '320px' }}
+      style={{ minWidth: '250px', width: 'auto' }}
       onMouseEnter={() => onNodeHover?.(tableId)}
       onMouseLeave={() => onNodeHover?.(null)}
     >
@@ -90,7 +90,7 @@ export const ERTableNode = memo(({ data }: ERTableNodeProps) => {
                     style={{ left: '-8px' }}
                   />
                 </td>
-                <td className="px-3 py-2 text-gray-600 font-mono truncate">{col.data_type}</td>
+                <td className="px-3 py-2 text-gray-600 font-mono whitespace-nowrap">{col.data_type}</td>
               </tr>
             ))}
           </tbody>
@@ -99,7 +99,12 @@ export const ERTableNode = memo(({ data }: ERTableNodeProps) => {
 
       {/* Footer with stats */}
       <div className="px-4 py-2 bg-gray-50 text-xs text-gray-600 flex items-center justify-between">
-        <span>{table.row_count.toLocaleString()} rows</span>
+        <span>
+          {table.columns.length < table.total_columns && (
+            <span className="text-blue-600 mr-2">+{table.total_columns - table.columns.length} more</span>
+          )}
+          {table.row_count.toLocaleString()} rows
+        </span>
         <span>{table.size}</span>
       </div>
     </div>

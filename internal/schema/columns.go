@@ -37,54 +37,33 @@ type ForeignKeyReference struct {
 
 // GetTableColumns retrieves columns for a table
 func GetTableColumns(ctx context.Context, pool *pgxpool.Pool, schemaName, tableName string) ([]Column, error) {
+	// Set statement timeout to prevent hanging on large tables
+	_, err := pool.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
+	if err != nil {
+		return nil, fmt.Errorf("failed to set timeout: %w", err)
+	}
+
 	query := `
-		SELECT
-			c.column_name,
-			c.ordinal_position,
-			c.data_type,
-			c.character_maximum_length,
-			c.numeric_precision,
-			c.numeric_scale,
-			CASE WHEN c.is_nullable = 'YES' THEN true ELSE false END AS is_nullable,
-			c.column_default,
-			pgd.description,
-			COALESCE(pk.is_pk, false) AS is_primary_key,
-			COALESCE(fk.is_fk, false) AS is_foreign_key,
-			fk.foreign_table_schema,
-			fk.foreign_table_name,
-			fk.foreign_column_name,
-			fk.constraint_name AS fk_constraint_name,
-			fk.on_delete,
-			fk.on_update,
-			COALESCE(idx.is_indexed, false) AS is_indexed,
-			COALESCE(uq.is_unique, false) AS is_unique
-		FROM information_schema.columns c
-		LEFT JOIN pg_catalog.pg_statio_all_tables st
-			ON c.table_schema = st.schemaname
-			AND c.table_name = st.relname
-		LEFT JOIN pg_catalog.pg_description pgd
-			ON pgd.objoid = st.relid
-			AND pgd.objsubid = c.ordinal_position
-		LEFT JOIN LATERAL (
-			SELECT true AS is_pk
-			FROM information_schema.table_constraints tc
-			JOIN information_schema.key_column_usage ku
-				ON tc.constraint_name = ku.constraint_name
-				AND tc.table_schema = ku.table_schema
-			WHERE tc.constraint_type = 'PRIMARY KEY'
-				AND tc.table_name = c.table_name
-				AND tc.table_schema = c.table_schema
-				AND ku.column_name = c.column_name
-		) pk ON true
-		LEFT JOIN LATERAL (
+		WITH table_oid AS (
+			SELECT (quote_ident($1)||'.'||quote_ident($2))::regclass AS oid
+		),
+		pk_cols AS (
+			SELECT a.attname
+			FROM pg_index i
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+			WHERE i.indrelid = (SELECT oid FROM table_oid)
+				AND i.indisprimary
+		),
+		fk_cols AS (
 			SELECT
-				true AS is_fk,
+				kcu.column_name,
 				ccu.table_schema AS foreign_table_schema,
 				ccu.table_name AS foreign_table_name,
 				ccu.column_name AS foreign_column_name,
 				tc.constraint_name,
 				rc.delete_rule AS on_delete,
-				rc.update_rule AS on_update
+				rc.update_rule AS on_update,
+				ROW_NUMBER() OVER (PARTITION BY kcu.column_name ORDER BY tc.constraint_name) AS rn
 			FROM information_schema.table_constraints tc
 			JOIN information_schema.key_column_usage kcu
 				ON tc.constraint_name = kcu.constraint_name
@@ -94,36 +73,61 @@ func GetTableColumns(ctx context.Context, pool *pgxpool.Pool, schemaName, tableN
 			JOIN information_schema.referential_constraints rc
 				ON tc.constraint_name = rc.constraint_name
 			WHERE tc.constraint_type = 'FOREIGN KEY'
-				AND tc.table_name = c.table_name
-				AND tc.table_schema = c.table_schema
-				AND kcu.column_name = c.column_name
-			LIMIT 1
-		) fk ON true
-		LEFT JOIN LATERAL (
-			SELECT true AS is_indexed
+				AND tc.table_name = $2
+				AND tc.table_schema = $1
+		),
+		idx_cols AS (
+			SELECT DISTINCT a.attname
 			FROM pg_index i
-			JOIN pg_attribute a
-				ON a.attrelid = i.indrelid
-				AND a.attnum = ANY(i.indkey)
-			WHERE i.indrelid = (c.table_schema||'.'||c.table_name)::regclass
-				AND a.attname = c.column_name
-			LIMIT 1
-		) idx ON true
-		LEFT JOIN LATERAL (
-			SELECT true AS is_unique
-			FROM information_schema.table_constraints tc
-			JOIN information_schema.key_column_usage ku
-				ON tc.constraint_name = ku.constraint_name
-				AND tc.table_schema = ku.table_schema
-			WHERE tc.constraint_type = 'UNIQUE'
-				AND tc.table_name = c.table_name
-				AND tc.table_schema = c.table_schema
-				AND ku.column_name = c.column_name
-			LIMIT 1
-		) uq ON true
-		WHERE c.table_name = $2
-			AND c.table_schema = $1
-		ORDER BY c.ordinal_position
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+			WHERE i.indrelid = (SELECT oid FROM table_oid)
+		),
+		uniq_cols AS (
+			SELECT a.attname
+			FROM pg_index i
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+			WHERE i.indrelid = (SELECT oid FROM table_oid)
+				AND i.indisunique
+		)
+		SELECT
+			a.attname AS column_name,
+			a.attnum AS ordinal_position,
+			pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+			CASE
+				WHEN a.atttypid = ANY ('{bpchar,varchar,text}'::regtype[])
+				THEN a.atttypmod - 4
+				ELSE NULL
+			END AS character_maximum_length,
+			CASE
+				WHEN a.atttypid = ANY ('{int2,int4,int8,numeric,decimal,float4,float8}'::regtype[])
+				THEN (a.atttypmod - 4) >> 16
+				ELSE NULL
+			END AS numeric_precision,
+			CASE
+				WHEN a.atttypid = ANY ('{numeric,decimal}'::regtype[])
+				THEN (a.atttypmod - 4) & 65535
+				ELSE NULL
+			END AS numeric_scale,
+			NOT a.attnotnull AS is_nullable,
+			pg_get_expr(ad.adbin, ad.adrelid) AS column_default,
+			d.description,
+			EXISTS(SELECT 1 FROM pk_cols WHERE attname = a.attname) AS is_primary_key,
+			EXISTS(SELECT 1 FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS is_foreign_key,
+			(SELECT foreign_table_schema FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS foreign_table_schema,
+			(SELECT foreign_table_name FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS foreign_table_name,
+			(SELECT foreign_column_name FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS foreign_column_name,
+			(SELECT constraint_name FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS fk_constraint_name,
+			(SELECT on_delete FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS on_delete,
+			(SELECT on_update FROM fk_cols WHERE column_name = a.attname AND rn = 1) AS on_update,
+			EXISTS(SELECT 1 FROM idx_cols WHERE attname = a.attname) AS is_indexed,
+			EXISTS(SELECT 1 FROM uniq_cols WHERE attname = a.attname) AS is_unique
+		FROM pg_attribute a
+		LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+		LEFT JOIN pg_description d ON d.objoid = a.attrelid AND d.objsubid = a.attnum
+		WHERE a.attrelid = (SELECT oid FROM table_oid)
+			AND a.attnum > 0
+			AND NOT a.attisdropped
+		ORDER BY a.attnum
 	`
 
 	rows, err := pool.Query(ctx, query, schemaName, tableName)

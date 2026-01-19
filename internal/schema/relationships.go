@@ -23,6 +23,12 @@ type Relationship struct {
 
 // GetAllRelationships retrieves all FK relationships
 func GetAllRelationships(ctx context.Context, pool *pgxpool.Pool) ([]Relationship, error) {
+	// Set statement timeout to prevent hanging
+	_, err := pool.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
+	if err != nil {
+		return nil, fmt.Errorf("failed to set timeout: %w", err)
+	}
+
 	query := `
 		SELECT
 			tc.constraint_name,
@@ -39,7 +45,7 @@ func GetAllRelationships(ctx context.Context, pool *pgxpool.Pool) ([]Relationshi
 				FROM pg_index i
 				JOIN pg_attribute a ON a.attrelid = i.indrelid
 					AND a.attnum = ANY(i.indkey)
-				WHERE i.indrelid = (tc.table_schema||'.'||tc.table_name)::regclass
+				WHERE i.indrelid = (quote_ident(tc.table_schema)||'.'||quote_ident(tc.table_name))::regclass
 					AND a.attname = kcu.column_name
 					AND i.indisunique = true
 			) AS is_unique_fk

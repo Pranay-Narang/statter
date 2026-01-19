@@ -17,6 +17,12 @@ type Constraint struct {
 
 // GetTableConstraints retrieves constraints for a table
 func GetTableConstraints(ctx context.Context, pool *pgxpool.Pool, schemaName, tableName string) ([]Constraint, error) {
+	// Set statement timeout to prevent hanging on large tables
+	_, err := pool.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
+	if err != nil {
+		return nil, fmt.Errorf("failed to set timeout: %w", err)
+	}
+
 	query := `
 		SELECT
 			tc.constraint_name,

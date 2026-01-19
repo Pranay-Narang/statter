@@ -336,6 +336,14 @@ function TableDetailPanel({ schema, table }: { schema: string; table: string }) 
                     <div className="text-2xl font-semibold">{stats.dead_tuples.toLocaleString()}</div>
                   </div>
                   <div className="p-3 bg-gray-50 rounded border border-gray-200">
+                    <div className="text-sm text-gray-600">Average Row Size</div>
+                    <div className="text-2xl font-semibold">{stats.avg_row_size.toLocaleString()} bytes</div>
+                  </div>
+                  <div className="p-3 bg-gray-50 rounded border border-gray-200">
+                    <div className="text-sm text-gray-600">Dead Tuple %</div>
+                    <div className="text-2xl font-semibold">{stats.dead_tuple_percent}%</div>
+                  </div>
+                  <div className="p-3 bg-gray-50 rounded border border-gray-200">
                     <div className="text-sm text-gray-600">Sequential Scans</div>
                     <div className="text-2xl font-semibold">{stats.seq_scans.toLocaleString()}</div>
                   </div>

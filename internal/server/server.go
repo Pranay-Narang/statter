@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -368,20 +369,26 @@ func (s *Server) handleGetTablePartitions(c *gin.Context) {
 }
 
 func (s *Server) handleGetERDiagram(c *gin.Context) {
-	cacheKey := fmt.Sprintf("er_diagram:%s", s.db.GetDatabaseName())
-	if cached, found := s.cache.Get(cacheKey); found {
-		c.JSON(http.StatusOK, cached)
-		return
+	// Get pagination parameters
+	offset := 0
+	limit := 50 // Default batch size
+
+	if offsetStr := c.Query("offset"); offsetStr != "" {
+		if n, err := strconv.Atoi(offsetStr); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	if limitStr := c.Query("limit"); limitStr != "" {
+		if n, err := strconv.Atoi(limitStr); err == nil && n > 0 && n <= 100 {
+			limit = n
+		}
 	}
 
-	diagram, err := api.GenerateERDiagram(c.Request.Context(), s.db.GetPool())
+	diagram, err := api.GenerateERDiagramPaginated(c.Request.Context(), s.db.GetPool(), offset, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
-	// Cache indefinitely (until manual refresh)
-	s.cache.Set(cacheKey, diagram, 0)
 
 	c.JSON(http.StatusOK, diagram)
 }

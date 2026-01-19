@@ -39,8 +39,8 @@ type ERColumn struct {
 	IsUnique     bool   `json:"is_unique"`
 }
 
-// GenerateERDiagram generates the complete ER diagram
-func GenerateERDiagram(ctx context.Context, pool *pgxpool.Pool) (*ERDiagram, error) {
+// GenerateERDiagramPaginated generates the ER diagram with pagination
+func GenerateERDiagramPaginated(ctx context.Context, pool *pgxpool.Pool, offset, limit int) (*ERDiagram, error) {
 	// Get all tables
 	tables, err := schema.ListTables(ctx, pool)
 	if err != nil {
@@ -58,11 +58,27 @@ func GenerateERDiagram(ctx context.Context, pool *pgxpool.Pool) (*ERDiagram, err
 	totalTables := len(allTables)
 	limited := false
 
-	// Limit to 300 nodes for performance
-	if len(allTables) > 300 {
-		allTables = allTables[:300]
-		limited = true
+	// Apply pagination
+	start := offset
+	end := offset + limit
+
+	if start >= len(allTables) {
+		// No more tables to return
+		return &ERDiagram{
+			Nodes:         []ERNode{},
+			Relationships: []schema.Relationship{},
+			TotalTables:   totalTables,
+			Limited:       false,
+		}, nil
 	}
+
+	if end > len(allTables) {
+		end = len(allTables)
+	} else {
+		limited = true // More tables available
+	}
+
+	allTables = allTables[start:end]
 
 	// Build ER nodes
 	nodes := make([]ERNode, 0, len(allTables))
@@ -93,16 +109,18 @@ func GenerateERDiagram(ctx context.Context, pool *pgxpool.Pool) (*ERDiagram, err
 
 // buildERNode builds an ER node for a table
 func buildERNode(ctx context.Context, pool *pgxpool.Pool, table schema.Table) (ERNode, error) {
-	// Get columns (limit to first 7 for ER diagram)
-	columns, err := schema.GetTableColumns(ctx, pool, table.Schema, table.Name)
+	// Use simplified column query for performance
+	columns, err := schema.GetTableColumnsSimple(ctx, pool, table.Schema, table.Name)
 	if err != nil {
 		return ERNode{}, err
 	}
 
 	totalColumns := len(columns)
+
+	// Limit to first 10 columns for performance with large diagrams
 	displayColumns := columns
-	if len(columns) > 7 {
-		displayColumns = columns[:7]
+	if len(columns) > 10 {
+		displayColumns = columns[:10]
 	}
 
 	// Convert to ER columns

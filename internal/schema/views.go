@@ -9,6 +9,12 @@ import (
 
 // GetViews retrieves all views and materialized views
 func GetViews(ctx context.Context, pool *pgxpool.Pool) ([]Table, error) {
+	// Set statement timeout to prevent hanging
+	_, err := pool.Exec(ctx, "SET LOCAL statement_timeout = '30s'")
+	if err != nil {
+		return nil, fmt.Errorf("failed to set timeout: %w", err)
+	}
+
 	var views []Table
 
 	// Regular views
@@ -51,11 +57,11 @@ func GetViews(ctx context.Context, pool *pgxpool.Pool) ([]Table, error) {
 			schemaname AS schema,
 			matviewname AS name,
 			'materialized_view' AS type,
-			pg_size_pretty(pg_total_relation_size(schemaname||'.'||matviewname)) AS size,
-			pg_total_relation_size(schemaname||'.'||matviewname) AS size_bytes,
+			pg_size_pretty(pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(matviewname))) AS size,
+			pg_total_relation_size(quote_ident(schemaname)||'.'||quote_ident(matviewname)) AS size_bytes,
 			COALESCE((SELECT reltuples::bigint
 			 FROM pg_class
-			 WHERE oid = (schemaname||'.'||matviewname)::regclass), 0) AS estimated_rows
+			 WHERE oid = (quote_ident(schemaname)||'.'||quote_ident(matviewname))::regclass), 0) AS estimated_rows
 		FROM pg_matviews
 		WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
 		ORDER BY schemaname, matviewname

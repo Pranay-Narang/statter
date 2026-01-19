@@ -37,6 +37,7 @@ type TableStats struct {
 	LiveTuples       int64   `json:"live_tuples"`
 	DeadTuples       int64   `json:"dead_tuples"`
 	DeadTuplePercent float64 `json:"dead_tuple_percent"`
+	AvgRowSize       int64   `json:"avg_row_size"`
 	LastVacuum       *string `json:"last_vacuum,omitempty"`
 	LastAutovacuum   *string `json:"last_autovacuum,omitempty"`
 	LastAnalyze      *string `json:"last_analyze,omitempty"`
@@ -174,31 +175,36 @@ func GetTableDetails(ctx context.Context, pool *pgxpool.Pool, schemaName, tableN
 func GetTableStats(ctx context.Context, pool *pgxpool.Pool, schemaName, tableName string) (*TableStats, error) {
 	query := `
 		SELECT
-			COALESCE(seq_scan, 0),
-			COALESCE(seq_tup_read, 0),
-			COALESCE(idx_scan, 0),
-			COALESCE(idx_tup_fetch, 0),
-			COALESCE(n_tup_ins, 0),
-			COALESCE(n_tup_upd, 0),
-			COALESCE(n_tup_del, 0),
-			COALESCE(n_live_tup, 0),
-			COALESCE(n_dead_tup, 0),
+			COALESCE(stat.seq_scan, 0),
+			COALESCE(stat.seq_tup_read, 0),
+			COALESCE(stat.idx_scan, 0),
+			COALESCE(stat.idx_tup_fetch, 0),
+			COALESCE(stat.n_tup_ins, 0),
+			COALESCE(stat.n_tup_upd, 0),
+			COALESCE(stat.n_tup_del, 0),
+			COALESCE(stat.n_live_tup, 0),
+			COALESCE(stat.n_dead_tup, 0),
 			CASE
-				WHEN (n_live_tup + n_dead_tup) > 0
-				THEN ROUND(100.0 * n_dead_tup / (n_live_tup + n_dead_tup), 2)
+				WHEN (stat.n_live_tup + stat.n_dead_tup) > 0
+				THEN ROUND(100.0 * stat.n_dead_tup / (stat.n_live_tup + stat.n_dead_tup), 2)
 				ELSE 0
 			END AS dead_tuple_percent,
-			last_vacuum,
-			last_autovacuum,
-			last_analyze,
-			last_autoanalyze,
-			COALESCE(vacuum_count, 0),
-			COALESCE(autovacuum_count, 0),
-			COALESCE(analyze_count, 0),
-			COALESCE(autoanalyze_count, 0)
-		FROM pg_stat_user_tables
-		WHERE relname = $2
-			AND schemaname = $1
+			CASE
+				WHEN stat.n_live_tup > 0
+				THEN pg_relation_size(quote_ident($1)||'.'||quote_ident($2)) / stat.n_live_tup
+				ELSE 0
+			END AS avg_row_size,
+			stat.last_vacuum,
+			stat.last_autovacuum,
+			stat.last_analyze,
+			stat.last_autoanalyze,
+			COALESCE(stat.vacuum_count, 0),
+			COALESCE(stat.autovacuum_count, 0),
+			COALESCE(stat.analyze_count, 0),
+			COALESCE(stat.autoanalyze_count, 0)
+		FROM pg_stat_user_tables stat
+		WHERE stat.relname = $2
+			AND stat.schemaname = $1
 	`
 
 	var stats TableStats
@@ -209,6 +215,7 @@ func GetTableStats(ctx context.Context, pool *pgxpool.Pool, schemaName, tableNam
 		&stats.IdxScans, &stats.IdxTupFetch,
 		&stats.Inserts, &stats.Updates, &stats.Deletes,
 		&stats.LiveTuples, &stats.DeadTuples, &stats.DeadTuplePercent,
+		&stats.AvgRowSize,
 		&lastVacuum, &lastAutovacuum, &lastAnalyze, &lastAutoanalyze,
 		&stats.VacuumCount, &stats.AutovacuumCount,
 		&stats.AnalyzeCount, &stats.AutoanalyzeCount,
