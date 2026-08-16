@@ -9,6 +9,13 @@ import type {
   PartitionInfo,
 } from '../types/table';
 import type { ERDiagram } from '../types/er-diagram';
+import type {
+  AASDataPoint,
+  QueryAASData,
+  WaitEventData,
+  ActivitySnapshot,
+  MonitoringStatus,
+} from '../types/monitoring';
 
 const API_BASE = '/api';
 
@@ -100,5 +107,32 @@ export const api = {
     return fetchAPI<{ success: boolean; message: string }>('/er-diagram/refresh', {
       method: 'POST',
     });
+  },
+
+  // Monitoring
+  monitoring: {
+    async getAAS() {
+      return fetchAPI<{ dataPoints: AASDataPoint[]; total: number }>('/monitoring/aas');
+    },
+
+    async getTopQueries(limit = 20) {
+      return fetchAPI<{ queries: QueryAASData[]; total: number; limited: boolean }>(
+        `/monitoring/queries?limit=${limit}`
+      );
+    },
+
+    async getWaitEvents() {
+      return fetchAPI<{ waitEvents: WaitEventData[]; total: number }>('/monitoring/wait-events');
+    },
+
+    async getCurrent() {
+      return fetchAPI<{ snapshot: ActivitySnapshot | null; activeSessions: number; timestamp?: string }>(
+        '/monitoring/current'
+      );
+    },
+
+    async getStatus() {
+      return fetchAPI<MonitoringStatus>('/monitoring/status');
+    },
   },
 };

@@ -14,6 +14,7 @@ import (
 	"github.com/Pranay-Narang/statter/internal/api"
 	"github.com/Pranay-Narang/statter/internal/config"
 	"github.com/Pranay-Narang/statter/internal/database"
+	"github.com/Pranay-Narang/statter/internal/monitoring"
 	"github.com/Pranay-Narang/statter/internal/schema"
 	"github.com/Pranay-Narang/statter/internal/storage"
 	"github.com/Pranay-Narang/statter/internal/utils"
@@ -24,10 +25,12 @@ var webFS embed.FS
 
 // Server represents the HTTP server
 type Server struct {
-	db     *database.Database
-	config *config.Config
-	router *gin.Engine
-	cache  *storage.Cache
+	db            *database.Database
+	config        *config.Config
+	router        *gin.Engine
+	cache         *storage.Cache
+	monitoringMgr *monitoring.CollectorManager
+	monitoringH   *monitoring.MonitoringHandler
 }
 
 // NewServer creates a new server instance
@@ -35,11 +38,17 @@ func NewServer(db *database.Database, cfg *config.Config) *Server {
 	// Set Gin to release mode
 	gin.SetMode(gin.ReleaseMode)
 
+	// Initialize monitoring
+	monitoringMgr := monitoring.NewCollectorManager(db.GetPool())
+	monitoringH := monitoring.NewMonitoringHandler(monitoringMgr)
+
 	s := &Server{
-		db:     db,
-		config: cfg,
-		router: gin.New(),
-		cache:  storage.NewCache(),
+		db:            db,
+		config:        cfg,
+		router:        gin.New(),
+		cache:         storage.NewCache(),
+		monitoringMgr: monitoringMgr,
+		monitoringH:   monitoringH,
 	}
 
 	s.setupMiddleware()
@@ -96,6 +105,13 @@ func (s *Server) setupRoutes() {
 		// ER Diagram
 		apiGroup.GET("/er-diagram", s.handleGetERDiagram)
 		apiGroup.POST("/er-diagram/refresh", s.handleRefreshERDiagram)
+
+		// Monitoring endpoints
+		apiGroup.GET("/monitoring/aas", s.monitoringH.HandleGetAAS)
+		apiGroup.GET("/monitoring/queries", s.monitoringH.HandleGetTopQueries)
+		apiGroup.GET("/monitoring/wait-events", s.monitoringH.HandleGetWaitEvents)
+		apiGroup.GET("/monitoring/current", s.monitoringH.HandleGetCurrent)
+		apiGroup.GET("/monitoring/status", s.monitoringH.HandleGetStatus)
 	}
 
 	// Serve embedded frontend
@@ -144,6 +160,11 @@ func (s *Server) Start() *http.Server {
 	utils.Log.Info("Server starting on http://%s", addr)
 	utils.Log.Info("Database: %s", s.db.GetDatabaseName())
 
+	// Start monitoring
+	if err := s.monitoringMgr.Start(context.Background()); err != nil {
+		utils.Log.Warn("Failed to start monitoring: %v", err)
+	}
+
 	// Auto-open browser
 	if s.config.Server.AutoOpenBrowser {
 		go func() {
@@ -166,6 +187,12 @@ func (s *Server) Start() *http.Server {
 // Shutdown gracefully shuts down the server
 func (s *Server) Shutdown(ctx context.Context) error {
 	utils.Log.Info("Shutting down server...")
+
+	// Stop monitoring
+	if err := s.monitoringMgr.Stop(); err != nil {
+		utils.Log.Warn("Error stopping monitoring: %v", err)
+	}
+
 	s.db.Close()
 	return nil
 }

@@ -32,6 +32,16 @@ export function Navigation({ onRefresh }: NavigationProps) {
           >
             ER Diagram
           </button>
+          <button
+            onClick={() => setViewMode('monitoring')}
+            className={`px-4 py-2 rounded-md font-medium transition-colors ${
+              viewMode === 'monitoring'
+                ? 'bg-blue-600 text-white'
+                : 'text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            Monitoring
+          </button>
         </div>
 
         {onRefresh && (

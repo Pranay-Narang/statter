@@ -39,6 +39,10 @@ build-frontend:
 
 .PHONY: build
 build: build-frontend
+	@echo "Copying frontend to embed location..."
+	@rm -rf internal/server/web
+	@mkdir -p internal/server/web
+	@cp -r web/dist internal/server/web/
 	@echo "Building backend with embedded frontend..."
 	@mkdir -p bin
 	go build -ldflags "$(LDFLAGS)" -o bin/statter ./cmd/statter
@@ -66,6 +70,7 @@ clean:
 	@echo "Cleaning build artifacts..."
 	rm -rf bin/
 	rm -rf web/dist/
+	rm -rf internal/server/web/
 	@echo "Clean complete"
 
 .PHONY: all

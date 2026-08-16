@@ -7,7 +7,7 @@ interface TableState {
   searchQuery: string;
   sortBy: 'name' | 'size' | 'rows';
   sortOrder: 'asc' | 'desc';
-  viewMode: 'list' | 'er-diagram';
+  viewMode: 'list' | 'er-diagram' | 'monitoring';
   loading: boolean;
   error: string | null;
 
@@ -16,7 +16,7 @@ interface TableState {
   setSearchQuery: (query: string) => void;
   setSortBy: (sortBy: 'name' | 'size' | 'rows') => void;
   setSortOrder: (order: 'asc' | 'desc') => void;
-  setViewMode: (mode: 'list' | 'er-diagram') => void;
+  setViewMode: (mode: 'list' | 'er-diagram' | 'monitoring') => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
 }
